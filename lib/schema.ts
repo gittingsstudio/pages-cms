@@ -477,6 +477,37 @@ const generateFilename = (
   });
 };
 
+// Add " (copy)" to the primary field of a duplicated entry, when it's a plain text field
+// that can take it.
+const markContentAsCopy = (content: any, schema: Record<string, any>) => {
+  const primaryPath = getPrimaryField(schema);
+  if (!primaryPath || !isPlainObject(content)) return content;
+
+  const segments = String(primaryPath).split(".");
+  let fields: Field[] | undefined = schema.fields;
+  let field: Field | undefined;
+  for (const segment of segments) {
+    field = fields?.find(item => item.name === segment);
+    if (!field || field.list) return content;
+    fields = field.fields;
+  }
+
+  if (!field || !["string", "text"].includes(String(field.type)) || field.pattern) return content;
+
+  const value: unknown = safeAccess(content, primaryPath);
+  if (typeof value !== "string" || !value.trim()) return content;
+
+  const nextValue = `${value} (copy)`;
+  const maxlength = field.options?.maxlength;
+  if (typeof maxlength === "number" && nextValue.length > maxlength) return content;
+
+  const copy = structuredClone(content);
+  let target = copy;
+  segments.slice(0, -1).forEach(segment => { target = target[segment]; });
+  target[segments[segments.length - 1]] = nextValue;
+  return copy;
+};
+
 // Extract a date from a filename when possible
 function getDateFromFilename(filename: string) {
   const pattern = /^(\d{4})-(\d{2})-(\d{2})-/;
@@ -503,6 +534,7 @@ export {
   getFieldByPath,
   getPrimaryField,
   generateFilename,
+  markContentAsCopy,
   getDateFromFilename,
   generateZodSchema,
   safeAccess,

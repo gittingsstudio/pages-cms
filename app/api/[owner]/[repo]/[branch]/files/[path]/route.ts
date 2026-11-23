@@ -122,12 +122,22 @@ export async function POST(
 
             let finalContentObject = JSON.parse(JSON.stringify(unwrappedContentObject));
 
-            if (config?.object?.settings?.content?.merge && data.sha && !schema.list) {
+            // A duplicated entry keeps the keys outside of the schema from its source
+            let mergeSourcePath = data.sha ? normalizedPath : undefined;
+            if (!data.sha && data.duplicateFrom) {
+              mergeSourcePath = normalizePath(String(data.duplicateFrom));
+              if (
+                !mergeSourcePath.startsWith(schema.path)
+                || getFileExtension(mergeSourcePath) !== (schema.extension ?? "")
+              ) throw createHttpError(`Invalid path "${data.duplicateFrom}" to duplicate for "${data.name}".`, 400);
+            }
+
+            if (config?.object?.settings?.content?.merge && mergeSourcePath && !schema.list) {
               const octokit = createOctokitInstance(token);
               const response = await octokit.rest.repos.getContent({
                 owner: params.owner,
                 repo: params.repo,
-                path: normalizedPath,
+                path: mergeSourcePath,
                 ref: params.branch
               });
               

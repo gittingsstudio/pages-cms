@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useConfig } from "@/contexts/config-context";
 import { getParentPath, getRelativePath, joinPathSegments, normalizePath } from "@/lib/utils/file";
 import { getSchemaByName } from "@/lib/schema";
@@ -34,6 +35,8 @@ export function FileOptions({
   name,
   canDelete,
   canRename,
+  canDuplicate,
+  duplicateDisabled,
   portalProps,
   onDelete,
   onRename,
@@ -45,6 +48,8 @@ export function FileOptions({
   name?: string;
   canDelete?: boolean;
   canRename?: boolean;
+  canDuplicate?: boolean;
+  duplicateDisabled?: boolean;
   portalProps?: any;
   onDelete?: (path: string) => void;
   onRename?: (path: string, newPath: string) => void;
@@ -68,6 +73,7 @@ export function FileOptions({
   const relativePath = useMemo(() => getRelativePath(normalizedPath, rootPath), [normalizedPath, rootPath]);
   const showRename = type !== "settings" && type !== "file" && canRename !== false;
   const showDelete = type !== "settings" && canDelete !== false;
+  const showDuplicate = type === "collection" && Boolean(name) && canDuplicate === true;
 
   const [newPath, setNewPath] = useState(relativePath);
   const [isRenameOpen, setIsRenameOpen] = useState(false);
@@ -121,9 +127,18 @@ export function FileOptions({
                 <ArrowUpRight className="size-3 text-muted-foreground ml-auto" />
               </a>
             </DropdownMenuItem>
-            {(showRename || showDelete)
+            {(showDuplicate || showRename || showDelete)
               ? <>
                   <DropdownMenuSeparator />
+                  {showDuplicate && (
+                    duplicateDisabled
+                      ? <DropdownMenuItem disabled>Duplicate (save first)</DropdownMenuItem>
+                      : <DropdownMenuItem asChild>
+                          <Link href={`/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/collection/${encodeURIComponent(name!)}/new?duplicate=${encodeURIComponent(normalizedPath)}`}>
+                            Duplicate
+                          </Link>
+                        </DropdownMenuItem>
+                  )}
                   {showRename &&
                     <DropdownMenuItem onSelect={() => setIsRenameOpen(true)}>
                       Rename

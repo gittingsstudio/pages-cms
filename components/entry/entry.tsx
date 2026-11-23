@@ -13,6 +13,7 @@ import {
   generateFilename,
   getPrimaryField,
   getSchemaByName,
+  markContentAsCopy,
   safeAccess,
 } from "@/lib/schema";
 import {
@@ -83,6 +84,7 @@ export function Entry({
   name = "",
   path: initialPath,
   parent,
+  duplicateFrom,
   title,
   headerMeta,
   onSave,
@@ -90,6 +92,7 @@ export function Entry({
   name?: string;
   path?: string;
   parent?: string;
+  duplicateFrom?: string;
   title?: string;
   headerMeta?: ReactNode;
   onSave?: (data: Record<string, unknown>) => void;
@@ -104,7 +107,8 @@ export function Entry({
     }
     return "Edit";
   });
-  const [isLoading, setIsLoading] = useState(path ? true : false);
+  const [duplicateContent, setDuplicateContent] = useState<unknown>();
+  const [isLoading, setIsLoading] = useState(path || duplicateFrom ? true : false);
   const [isSaving, setIsSaving] = useState(false);
   const [isFormDirty, setIsFormDirty] = useState(false);
   const [hasRegisteredChanges, setHasRegisteredChanges] = useState(false);
@@ -186,9 +190,9 @@ export function Entry({
         ? { listWrapper: entry?.contentObject }
         : entry?.contentObject
       : schema?.list === true
-        ? { listWrapper: [] }
-        : {};
-  }, [schema, entry, path]);
+        ? { listWrapper: duplicateContent ?? [] }
+        : (duplicateContent as Record<string, unknown> | undefined) ?? {};
+  }, [duplicateContent, schema, entry, path]);
 
   useEffect(() => {
     if (!showFilenameField || schemaType !== "collection" || !schema) return;
@@ -199,10 +203,22 @@ export function Entry({
       return;
     }
 
+    if (duplicateFrom) {
+      const sourceName = getFileName(normalizePath(duplicateFrom));
+      const extension = getFileExtension(sourceName);
+      setFilenameValue(
+        extension
+          ? `${sourceName.slice(0, -(extension.length + 1))}-copy.${extension}`
+          : `${sourceName}-copy`,
+      );
+      setIsFilenameUnlocked(true);
+      return;
+    }
+
     const generated = generateFilename(schema.filename, schema, entryContentObject as Record<string, unknown>);
     setFilenameValue(generated || "untitled");
     setIsFilenameUnlocked(true);
-  }, [entryContentObject, path, schema, schemaType, showFilenameField]);
+  }, [duplicateFrom, entryContentObject, path, schema, schemaType, showFilenameField]);
 
   const entryApiUrl = useMemo(() => (
     path
@@ -235,6 +251,30 @@ export function Entry({
       dedupingInterval: 2000,
     },
   );
+
+  // Loaded once (rather than with SWR) so a refetch can't reset the form while it's edited.
+  useEffect(() => {
+    if (path || !duplicateFrom || !schema) return;
+
+    let isCancelled = false;
+    fetchEntryByUrl(
+      `/api/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/entries/${encodeURIComponent(duplicateFrom)}?name=${encodeURIComponent(name)}`,
+    )
+      .then((source) => {
+        if (isCancelled) return;
+        setDuplicateContent(markContentAsCopy(source.contentObject, schema));
+        setIsLoading(false);
+      })
+      .catch((fetchError: unknown) => {
+        if (isCancelled) return;
+        setError(fetchError instanceof Error ? fetchError.message : "Failed to fetch entry.");
+        setIsLoading(false);
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [config.branch, config.owner, config.repo, duplicateFrom, fetchEntryByUrl, name, path, schema]);
 
   const hasUnsavedChangesRef = useRef(false);
   hasUnsavedChangesRef.current = isFormDirty || hasRegisteredChanges;
@@ -333,7 +373,7 @@ export function Entry({
         if (!savePath) {
           if (!schema) throw new Error("Cannot create entry without schema.");
           if (!canCreate) throw new Error("Creating entries in this content item isn't allowed.");
-          const basePath = parent ?? schema.path;
+          const basePath = parent ?? (duplicateFrom ? getParentPath(normalizePath(duplicateFrom)) : schema.path);
           if (basePath == null) throw new Error("Cannot create entry without a target path.");
           const generatedFilename = showFilenameField
             ? normalizedFilename
@@ -380,7 +420,8 @@ export function Entry({
             content: schema?.list === true
               ? contentObject.listWrapper
               : contentObject,
-            sha: sha
+            sha: sha,
+            duplicateFrom: path ? undefined : duplicateFrom,
           }),
         });
         const data = await requireApiSuccess<any>(
@@ -722,6 +763,8 @@ export function Entry({
                     name={name}
                     canDelete={canDelete}
                     canRename={canRename}
+                    canDuplicate={canCreate}
+                    duplicateDisabled={isFormDirty || hasRegisteredChanges}
                     onDelete={handleDelete}
                     onRename={handleRename}
                   >
@@ -737,7 +780,7 @@ export function Entry({
         </div>
       )}
     </div>
-  ), [breadcrumbNode, canDelete, canRename, filenameChanged, filenameFieldMode, filenameValue, handleDelete, handleRename, hasRegisteredChanges, headerActionsNode, headerMeta, historyData, isBusy, isFilenameUnlocked, isFormDirty, isLoading, name, path, schemaType, sha, showFilenameField, showHeaderActions]);
+  ), [breadcrumbNode, canCreate, canDelete, canRename, filenameChanged, filenameFieldMode, filenameValue, handleDelete, handleRename, hasRegisteredChanges, headerActionsNode, headerMeta, historyData, isBusy, isFilenameUnlocked, isFormDirty, isLoading, name, path, schemaType, sha, showFilenameField, showHeaderActions]);
 
   useRepoHeader({ header: headerNode });
 

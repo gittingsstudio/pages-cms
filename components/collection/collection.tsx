@@ -559,6 +559,7 @@ export function Collection({ name, path }: { name: string; path?: string }) {
                 name={name}
                 canDelete={canDelete}
                 canRename={canRename}
+                canDuplicate={canCreate}
                 onDelete={handleDelete}
                 onRename={handleRename}
               >
