@@ -148,13 +148,25 @@ export function Entry({
     if (schema.filenameField === false) return "hidden";
     return isFileEditorMode ? "enabled" : "hidden";
   }, [isFileEditorMode, schema]);
+  // Duplicating the node of a tree (e.g. "services/plumbing/index.md") creates a new
+  // folder next to it, named after the entry (e.g. "services/heating/index.md").
+  const nodeFilename = schema?.view?.layout === "tree" ? schema.view?.node?.filename : undefined;
+  const isNodeDuplicate = useMemo(() => {
+    if (path || !duplicateFrom || !nodeFilename || !schema) return false;
+    const sourcePath = normalizePath(duplicateFrom);
+    return getFileName(sourcePath) === nodeFilename
+      && getParentPath(sourcePath) !== normalizePath(schema.path);
+  }, [duplicateFrom, nodeFilename, path, schema]);
   const showFilenameField = useMemo(() => {
     if (schemaType !== "collection") return false;
+    if (isNodeDuplicate) return false;
     if (filenameFieldMode === "enabled") return true;
     if (filenameFieldMode === "create") return !path;
     return false;
-  }, [filenameFieldMode, path, schemaType]);
+  }, [filenameFieldMode, isNodeDuplicate, path, schemaType]);
   const [filenameValue, setFilenameValue] = useState("");
+  // A new entry's filename follows its fields until it's edited by hand.
+  const [isFilenameEdited, setIsFilenameEdited] = useState(false);
   const [isFilenameUnlocked, setIsFilenameUnlocked] = useState(false);
   
   const entryFields = useMemo(() => {
@@ -203,22 +215,15 @@ export function Entry({
       return;
     }
 
-    if (duplicateFrom) {
-      const sourceName = getFileName(normalizePath(duplicateFrom));
-      const extension = getFileExtension(sourceName);
-      setFilenameValue(
-        extension
-          ? `${sourceName.slice(0, -(extension.length + 1))}-copy.${extension}`
-          : `${sourceName}-copy`,
-      );
-      setIsFilenameUnlocked(true);
-      return;
-    }
-
     const generated = generateFilename(schema.filename, schema, entryContentObject as Record<string, unknown>);
     setFilenameValue(generated || "untitled");
     setIsFilenameUnlocked(true);
-  }, [duplicateFrom, entryContentObject, path, schema, schemaType, showFilenameField]);
+  }, [entryContentObject, path, schema, schemaType, showFilenameField]);
+
+  const handleValuesChange = useCallback((values: Record<string, unknown>) => {
+    if (!schema || isFilenameEdited) return;
+    setFilenameValue(generateFilename(schema.filename, schema, values) || "untitled");
+  }, [isFilenameEdited, schema]);
 
   const entryApiUrl = useMemo(() => (
     path
@@ -373,12 +378,26 @@ export function Entry({
         if (!savePath) {
           if (!schema) throw new Error("Cannot create entry without schema.");
           if (!canCreate) throw new Error("Creating entries in this content item isn't allowed.");
-          const basePath = parent ?? (duplicateFrom ? getParentPath(normalizePath(duplicateFrom)) : schema.path);
-          if (basePath == null) throw new Error("Cannot create entry without a target path.");
-          const generatedFilename = showFilenameField
-            ? normalizedFilename
-            : generateFilename(schema.filename, schema, contentObject);
-          savePath = joinPathSegments([basePath, generatedFilename]);
+          if (isNodeDuplicate && duplicateFrom && nodeFilename) {
+            const generatedPath = normalizePath(generateFilename(schema.filename, schema, contentObject));
+            const extension = schema.extension ? `.${schema.extension}` : "";
+            const folderName = extension && generatedPath.endsWith(extension)
+              ? generatedPath.slice(0, -extension.length)
+              : generatedPath;
+            if (!folderName) throw new Error("Fill in the entry's fields to name its folder.");
+            savePath = joinPathSegments([
+              getParentPath(getParentPath(normalizePath(duplicateFrom))),
+              folderName,
+              nodeFilename,
+            ]);
+          } else {
+            const basePath = parent ?? (duplicateFrom ? getParentPath(normalizePath(duplicateFrom)) : schema.path);
+            if (basePath == null) throw new Error("Cannot create entry without a target path.");
+            const generatedFilename = showFilenameField
+              ? normalizedFilename
+              : generateFilename(schema.filename, schema, contentObject);
+            savePath = joinPathSegments([basePath, generatedFilename]);
+          }
         } else if (filenameChanged && !canRename && schemaType === "collection") {
           throw new Error("Renaming this entry isn't allowed.");
         } else if (
@@ -422,6 +441,8 @@ export function Entry({
               : contentObject,
             sha: sha,
             duplicateFrom: path ? undefined : duplicateFrom,
+            // A node gets its own folder: renaming its file on a clash would break the tree
+            onConflict: isNodeDuplicate ? "error" : undefined,
           }),
         });
         const data = await requireApiSuccess<any>(
@@ -899,7 +920,10 @@ export function Entry({
             ? <InputGroup data-disabled={path ? !isFilenameUnlocked : false}>
                 <InputGroupInput
                   value={filenameValue}
-                  onChange={(event) => setFilenameValue(event.target.value)}
+                  onChange={(event) => {
+                    setFilenameValue(event.target.value);
+                    setIsFilenameEdited(true);
+                  }}
                   placeholder="Filename"
                   disabled={path ? !isFilenameUnlocked : false}
                   aria-label="Filename"
@@ -930,6 +954,7 @@ export function Entry({
             : undefined
         }
         onDirtyChange={setIsFormDirty}
+        onValuesChange={!path && showFilenameField ? handleValuesChange : undefined}
         onChangeRegistered={() => {
           changeVersionRef.current += 1;
           setHasRegisteredChanges(true);
