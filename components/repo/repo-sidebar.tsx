@@ -230,6 +230,7 @@ function RepoSwitcher() {
                   >
                     <Link
                       href={`/${visit.owner}/${visit.repo}/${encodeURIComponent(visit.branch)}`}
+                      prefetch={false}
                     >
                       <img
                         src={`https://github.com/${visit.owner}.png`}
@@ -505,7 +506,7 @@ export function RepoSidebar() {
       return (
         <SidebarMenuSubItem key={key}>
           <SidebarMenuSubButton asChild isActive={isActive}>
-            <Link href={href} onClick={handleNavigation}>
+            <Link href={href} prefetch={false} onClick={handleNavigation}>
               {getNodeIcon(node)}
               <span>{node.label || node.name}</span>
             </Link>
@@ -517,7 +518,7 @@ export function RepoSidebar() {
     return (
       <SidebarMenuItem key={key}>
         <SidebarMenuButton asChild isActive={isActive}>
-          <Link href={href} onClick={handleNavigation}>
+          <Link href={href} prefetch={false} onClick={handleNavigation}>
             {getNodeIcon(node)}
             <span>{node.label || node.name}</span>
           </Link>
@@ -555,7 +556,7 @@ export function RepoSidebar() {
               return (
                 <SidebarMenuItem key={item.key}>
                   <SidebarMenuButton asChild isActive={isActive}>
-                    <Link href={item.href} onClick={handleNavigation}>
+                    <Link href={item.href} prefetch={false} onClick={handleNavigation}>
                       {item.icon}
                       <span>{item.label}</span>
                     </Link>
