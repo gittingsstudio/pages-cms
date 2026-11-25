@@ -88,7 +88,8 @@ const schema = (field: Field, configObject?: Record<string, any>) => {
     ? z.array(z.string()).optional().nullable()
     : z.string().optional().nullable();
 
-  zodSchema = zodSchema.superRefine((data, ctx) => {
+  zodSchema = zodSchema.superRefine((value, ctx) => {
+    const data = value as string | string[] | null | undefined;
     let isEmpty = false;
     let hasEmptyElementInArray = false;
 

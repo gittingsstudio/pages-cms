@@ -147,7 +147,7 @@ const isEffectivelyEmpty = (value: unknown): boolean => {
 const generateZodSchema = (
   fields: Field[],
   ignoreHidden: boolean = false
-): z.ZodTypeAny => {
+): z.ZodType<Record<string, any>, Record<string, any>> => {
   const buildSchemaObject = (currentFields: Field[]): Record<string, z.ZodTypeAny> => {
     return currentFields.reduce((acc: Record<string, z.ZodTypeAny>, field) => {
       if (ignoreHidden && field.hidden) return acc;
@@ -206,16 +206,19 @@ const generateZodSchema = (
 
       if (field.list) {
         let arraySchema = z.array(fieldSchema);
-        if (typeof field.list === "object") {
-          if (field.list.min && typeof field.list.min === "number" && field.list.min > 0) {
-            arraySchema = arraySchema.min(field.list.min);
-          }
-          if (field.list.max && typeof field.list.max === "number" && field.list.max > 0) {
-            arraySchema = arraySchema.max(field.list.max);
-          }
+        const listMin = typeof field.list === "object" && typeof field.list.min === "number" && field.list.min > 0
+          ? field.list.min
+          : 0;
+        // A single minimum: the list's own, or one item when the field is required
+        if (listMin > 1 || (listMin === 1 && !field.required)) {
+          arraySchema = arraySchema.min(listMin);
+        } else if (field.required) {
+          arraySchema = arraySchema.min(1, { message: `Field requires at least one item.` });
+        }
+        if (typeof field.list === "object" && field.list.max && typeof field.list.max === "number" && field.list.max > 0) {
+          arraySchema = arraySchema.max(field.list.max);
         }
         if (field.required) {
-          arraySchema = arraySchema.min(1, { message: `Field requires at least one item.` });
           fieldSchema = arraySchema;
         } else {
           fieldSchema = arraySchema.optional();
