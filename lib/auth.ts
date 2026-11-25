@@ -154,7 +154,6 @@ export const auth = betterAuth({
     },
   },
   plugins: [
-    nextCookies(),
     emailOTP({
       expiresIn: 300,
       otpLength: 6,
@@ -180,5 +179,7 @@ export const auth = betterAuth({
         });
       },
     }),
+    // Must come last so cookies set by other plugins reach Next's cookie store
+    nextCookies(),
   ],
 });
