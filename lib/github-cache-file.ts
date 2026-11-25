@@ -911,18 +911,29 @@ const getCollectionCache = async (
     const subdirs = entries.filter((entry: any) => entry.type === 'dir');
 
     if (subdirs.length > 0) {
+      // Node entries live in subfolders that usually aren't cached themselves, so they
+      // aren't patched on push. We only reuse the ones fetched at the branch's current
+      // commit, the others are fetched again (and cached) below.
+      const headSha = branchMeta?.commitSha ?? (await getBranchHeadInfo(owner, repo, branch, token)).sha;
+
       // Check the cache for node entries
-      let nodeEntries = await db.query.cacheFileTable.findMany({
+      let nodeEntries = (await db.query.cacheFileTable.findMany({
         where: and(
           eq(cacheFileTable.owner, owner.toLowerCase()),
           eq(cacheFileTable.repo, repo.toLowerCase()),
           eq(cacheFileTable.branch, branch),
           inArray(cacheFileTable.path, subdirs.map((dir: any) => `${dir.path}/${nodeEntryFilename}`))
         )
-      });
+      })).filter((entry) => entry.commitSha === headSha);
       
       // Query the GitHub API for the missing node entries
-      const missingSubdirs = subdirs.filter((dir: any) => !nodeEntries.some((entry: any) => entry.path === `${dir.path}/${nodeEntryFilename}`));
+      const now = Date.now();
+      const missingSubdirs = subdirs.filter((dir: any) => {
+        const nodePath = `${dir.path}/${nodeEntryFilename}`;
+        if (nodeEntries.some((entry: any) => entry.path === nodePath)) return false;
+        const knownMissingAt = missingNodeEntries.get(getMissingNodeKey(owner, repo, branch, headSha, nodePath));
+        return !knownMissingAt || now - knownMissingAt > MISSING_NODE_TTL_MS;
+      });
       
       if (missingSubdirs.length > 0) {
         const nodeEntryExpressions = missingSubdirs.map((dir: { path: string }, i: number) => ({
@@ -950,12 +961,17 @@ const getCollectionCache = async (
         };
 
         const responseNodeEntries: any = await octokit.graphql(queryNodeEntries, variablesNodeEntries);
+        const fetchedNodeEntries: typeof cacheFileTable.$inferInsert[] = [];
         
         for (let i = 0; i < missingSubdirs.length; i++) {
           const dir = missingSubdirs[i];
           const alias = `nodeFile${i}`;
           const nodeEntry = responseNodeEntries.repository?.[alias];
       
+          if (!nodeEntry) {
+            missingNodeEntries.set(getMissingNodeKey(owner, repo, branch, headSha, `${dir.path}/${nodeEntryFilename}`), now);
+          }
+
           if (nodeEntry) {
             nodeEntries.push({
               id: -1,
@@ -975,7 +991,40 @@ const getCollectionCache = async (
               commitSha: null,
               commitTimestamp: null
             });
+            fetchedNodeEntries.push({
+              context: 'collection',
+              owner: owner.toLowerCase(),
+              repo: repo.toLowerCase(),
+              branch,
+              parentPath: dir.path,
+              name: nodeEntryFilename,
+              path: `${dir.path}/${nodeEntryFilename}`,
+              type: 'file',
+              content: nodeEntry.text,
+              sha: nodeEntry.oid,
+              size: nodeEntry.byteSize,
+              downloadUrl: null,
+              updatedAt: new Date(),
+              commitSha: headSha,
+              commitTimestamp: null,
+            });
           }
+        }
+
+        if (fetchedNodeEntries.length > 0) {
+          await db.insert(cacheFileTable)
+            .values(fetchedNodeEntries)
+            .onConflictDoUpdate({
+              target: [cacheFileTable.owner, cacheFileTable.repo, cacheFileTable.branch, cacheFileTable.path],
+              set: {
+                content: sql`excluded.content`,
+                sha: sql`excluded.sha`,
+                size: sql`excluded.size`,
+                updatedAt: sql`excluded.updated_at`,
+                commitSha: sql`excluded.commit_sha`,
+              },
+            })
+            .catch((error: any) => console.warn(`Failed to cache node entries: ${error?.message}`));
         }
       }
       if (nodeEntries.length > 0) {
@@ -989,6 +1038,14 @@ const getCollectionCache = async (
 
   return entries;
 }
+
+// Subfolders known not to contain a node entry, per branch commit (kept in memory: there
+// is no file to cache).
+const MISSING_NODE_TTL_MS = 10 * 60 * 1000;
+const missingNodeEntries = new Map<string, number>();
+
+const getMissingNodeKey = (owner: string, repo: string, branch: string, commitSha: string, path: string) =>
+  `${owner.toLowerCase()}::${repo.toLowerCase()}::${branch}::${commitSha}::${path}`;
 
 // Attempt to get a media folder from cache, if not found, fetch from GitHub.
 const getMediaCache = async (
