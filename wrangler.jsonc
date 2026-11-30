@@ -1,0 +1,42 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gittings-cms",
+  "compatibility_date": "2026-08-20",
+  "compatibility_flags": ["nodejs_compat"],
+  "main": "src/server/index.ts",
+  "assets": {
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/.well-known/*"],
+  },
+  "d1_databases": [
+    {
+      "binding": "DATABASE",
+      "database_name": "gittings-cms",
+      "database_id": "d13adf0c-7f02-46e9-bbe9-adeae1ac48f2",
+      "migrations_dir": "drizzle",
+      "migrations_table": "__pagescms_core_d1_migrations",
+    },
+    {
+      "binding": "CACHE_DATABASE",
+      "database_name": "gittings-cms-cache",
+      "database_id": "9c20cf23-c3f0-4f00-8eba-80621ac4af71",
+      "migrations_dir": "drizzle",
+      "migrations_table": "__pagescms_core_d1_migrations",
+    },
+  ],
+  "vars": {
+    "BETTER_AUTH_URL": "https://gittings-cms.ryan2316.workers.dev",
+  },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.01,
+    },
+  },
+}
