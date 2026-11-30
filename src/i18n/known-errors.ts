@@ -4,6 +4,101 @@ import type { ErrorTranslation } from './errors'
 
 export const errors: readonly ErrorTranslation[] = [
   {
+    source: 'GitHub credentials have expired. Reconnect GitHub.',
+    message: msg({
+      message: 'GitHub credentials have expired. Reconnect GitHub.',
+    }),
+  },
+  {
+    source: 'The invitation batch limit is {limit}.',
+    message: msg({ message: 'The invitation batch limit is {limit}.' }),
+    pattern: /^The invitation batch limit is (\d+)\.$/,
+    values: ['limit'],
+  },
+  {
+    source:
+      'These invitations would exceed your daily limit of {limit}. It resets at 00:00 UTC.',
+    message: msg({
+      message:
+        'These invitations would exceed your daily limit of {limit}. It resets at 00:00 UTC.',
+    }),
+    pattern:
+      /^These invitations would exceed your daily limit of (\d+)\. It resets at 00:00 UTC\.$/,
+    values: ['limit'],
+  },
+  {
+    source:
+      'These invitations would exceed this repository’s daily limit of {limit}. It resets at 00:00 UTC.',
+    message: msg({
+      message:
+        'These invitations would exceed this repository’s daily limit of {limit}. It resets at 00:00 UTC.',
+    }),
+    pattern:
+      /^These invitations would exceed this repository’s daily limit of (\d+)\. It resets at 00:00 UTC\.$/,
+    values: ['limit'],
+  },
+  {
+    source:
+      'These invitations would exceed both daily limits ({sender} per sender and {repository} per repository). They reset at 00:00 UTC.',
+    message: msg({
+      message:
+        'These invitations would exceed both daily limits ({sender} per sender and {repository} per repository). They reset at 00:00 UTC.',
+    }),
+    pattern:
+      /^These invitations would exceed both daily limits \((\d+) per sender and (\d+) per repository\)\. They reset at 00:00 UTC\.$/,
+    values: ['sender', 'repository'],
+  },
+  {
+    source: 'File not found',
+    message: msg({ message: 'File not found' }),
+  },
+  {
+    source: 'Collection not found',
+    message: msg({ message: 'Collection not found' }),
+  },
+  {
+    source: 'Replacing files is unavailable',
+    message: msg({ message: 'Replacing files is unavailable' }),
+  },
+  {
+    source: 'Invalid media file version',
+    message: msg({ message: 'Invalid media file version' }),
+  },
+  {
+    source: 'GitHub returned a different directory tree',
+    message: msg({ message: 'GitHub returned a different directory tree' }),
+  },
+  {
+    source: 'GitHub returned an incomplete collection snapshot',
+    message: msg({
+      message: 'GitHub returned an incomplete collection snapshot',
+    }),
+  },
+  {
+    source: "'large' is only supported on collections.",
+    message: msg({ message: "'large' is only supported on collections." }),
+  },
+  {
+    source: "'create' is only supported on collections.",
+    message: msg({ message: "'create' is only supported on collections." }),
+  },
+  {
+    source: 'Media file already exists at {path}',
+    message: msg({ message: 'Media file already exists at {path}' }),
+    pattern: /^Media file already exists at ([\s\S]+)$/,
+    values: ['path'],
+  },
+  {
+    source: 'Media object not found: {path}',
+    message: msg({ message: 'Media object not found: {path}' }),
+    pattern: /^Media object not found: ([\s\S]+)$/,
+    values: ['path'],
+  },
+  {
+    source: 'Media object missing from storage',
+    message: msg({ message: 'Media object missing from storage' }),
+  },
+  {
     source: 'The repository identity changed. Reload before continuing.',
     message: msg({
       message: 'The repository identity changed. Reload before continuing.',

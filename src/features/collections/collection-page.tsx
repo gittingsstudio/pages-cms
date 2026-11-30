@@ -1,3 +1,4 @@
+import { useDuplicateEntry } from '#/features/drafts/use-duplicate-entry'
 import { CollectionHeader, CollectionLayout } from './collection-header'
 import { plural } from '@lingui/core/macro'
 import { joinGitPath } from '#/shared/git-path'
@@ -216,6 +217,12 @@ export function CollectionPage({
       return `${pathname}${query.size ? '?' + query : ''}`
     },
     [params, data.collection, currentDirectory],
+  )
+
+  const duplicateEntry = useDuplicateEntry(
+    params,
+    data.collection.locale ?? undefined,
+    data.collection,
   )
 
   const toggleTreeEntry = useCallback(
@@ -676,6 +683,7 @@ export function CollectionPage({
           search={tableSearch}
           onSearchChange={setTableSearch}
           onAddChild={addChild}
+          onDuplicate={duplicateEntry}
           onDelete={setDeleting}
           onExpand={toggleTreeEntry}
           readError={

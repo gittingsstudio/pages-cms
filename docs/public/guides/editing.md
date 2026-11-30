@@ -31,6 +31,6 @@ Each save is a commit. When it reaches the live site depends on how the site is 
 
 ## Create, rename and delete
 
-Choose **New entry** in a collection to create one. Its filename is generated, usually from the title. Use an entry's menu to rename or delete it.
+Choose **New entry** in a collection to create one. The collection’s filename template determines the name. For example, `{primary}.md` uses the collection’s primary field. Choose **Duplicate** from a collection row or an open entry’s menu to start a draft with its saved content. Choose **Create entry** to save it. If the filename already exists, Pages CMS adds the next numeric suffix, such as `hello-1.md`. The primary field keeps its value. Images and other media keep their existing references. The menu also lets you rename or delete an entry.
 
 Renaming or deleting doesn't update links to the file elsewhere on the site.

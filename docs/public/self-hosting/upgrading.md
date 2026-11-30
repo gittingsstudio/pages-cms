@@ -1,6 +1,6 @@
 ---
 title: Upgrading
-description: Move a self-hosted instance from Pages CMS 2.x to the 3.0 beta.
+description: Upgrade a self-hosted instance from Pages CMS 2.x to 3.x.
 ---
 
 ## From 2.x
@@ -29,7 +29,7 @@ npm run migrate:2x -- --output=collaborators.sql
 npx wrangler d1 execute DATABASE --remote --file=collaborators.sql
 ```
 
-Assignments link to accounts by email when people sign in again. The script imports everything in one transaction and stops, without writing anything, on an assignment it can't convert safely: a branch-restricted one, or one without a repository ID. Fix those rows in a working copy of the backup, or remove them and recreate them by hand.
+People sign in again on 3.x. Their verified email links them to the imported assignments, including assignments without a linked 2.x account. Existing sessions and invitation links work only on 2.x. The script stops on branch restrictions, missing repository IDs, conflicting assignments and bound accounts whose email differs from the assignment. Confirm the intended scope and recipient before resolving a flagged row. Use a fresh destination for the final import. Repeating an import updates matching assignments and leaves earlier grants in place, including grants revoked since the first export.
 
 ### 3. Update configuration
 
@@ -37,8 +37,8 @@ Assignments link to accounts by email when people sign in again. The script impo
 - Move translations to root `i18n` and field-level `localized`. See [Localization](/docs/configuration/localization/).
 - Replace Lucide icon names with [Hugeicons](https://hugeicons.com) names.
 - Port custom fields to plugins. See [porting a version 2 field](/docs/extending/field-api/#porting-a-version-2-field).
-- If the domain changed, update the GitHub App's callback, setup and webhook URLs.
+- Record the existing provider URLs for rollback. At the switch, check the paths even if you keep the same domain. On the existing GitHub App, use the 3.x origin with `/api/auth/callback/github` for sign-in, `/` for post-install setup and `/api/webhook/github` for webhooks. If you offer Google sign-in, register `/api/auth/callback/google` on the same origin.
 
 ### 4. Switch over
 
-Sign in, save an edit, check a collaborator's access and push a change to GitHub to confirm webhooks arrive. Then move traffic to the new instance.
+Sign in, save an edit, check a collaborator's access and push a change to GitHub to confirm webhooks arrive. Before switching traffic, freeze 2.x changes to assignments, including webhook and sign-in updates. Import the final snapshot into the fresh destination and compare the assignments with the frozen source. Keep the old instance fenced during the handoff.

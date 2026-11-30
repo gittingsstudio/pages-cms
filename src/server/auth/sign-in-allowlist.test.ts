@@ -76,6 +76,9 @@ it('normalizes, imports, searches, paginates and removes rules', async () => {
     expect((await loadAllowlist(db, { query: '', page: 1 })).total).toBe(23)
     expect(
       (await loadAllowlist(db, { query: '', page: 2 })).rules,
+    ).toHaveLength(10)
+    expect(
+      (await loadAllowlist(db, { query: '', page: 3 })).rules,
     ).toHaveLength(3)
     expect((await loadAllowlist(db, { query: '%', page: 1 })).total).toBe(0)
     const match = await loadAllowlist(db, { query: 'example.com', page: 1 })
@@ -153,10 +156,14 @@ it('restricts email and OAuth sign-in and future sessions without revoking exist
         value: 'other@example.test',
       }),
     )
-    expect(
-      (await post('email-otp/send-verification-otp', 'person@example.test'))
-        .status,
-    ).toBe(403)
+    code = ''
+    const denied = await post(
+      'email-otp/send-verification-otp',
+      'person@example.test',
+    )
+    expect(denied.status).toBe(200)
+    expect(await denied.json()).toEqual({ success: true })
+    expect(code).toBe('')
     expect(
       (await post('sign-in/email-otp', 'person@example.test', pendingCode)).ok,
     ).toBe(false)

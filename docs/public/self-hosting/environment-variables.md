@@ -38,6 +38,16 @@ Optional. Collaborators without a GitHub account need at least one.
 
 Other email providers need a [plugin](/docs/extending/plugins/).
 
+## Collaborator invitations
+
+These optional deployment settings accept positive integers. Daily counts reset at 00:00 UTC. Each batch must fit within both remaining daily allowances.
+
+| Variable                                 | Default | What it limits                                      |
+| ---------------------------------------- | ------: | --------------------------------------------------- |
+| `PAGESCMS_INVITE_BATCH_LIMIT`            |      50 | Recipients in one invitation batch                  |
+| `PAGESCMS_INVITE_SENDER_DAILY_LIMIT`     |     100 | Invitations per sender across repositories each day |
+| `PAGESCMS_INVITE_REPOSITORY_DAILY_LIMIT` |     200 | Invitations per repository across senders each day  |
+
 ## Database and administration
 
 | Variable                                          | Description                                                                                                                |
@@ -46,7 +56,7 @@ Other email providers need a [plugin](/docs/extending/plugins/).
 | `CACHE_DATABASE_URL`, `CACHE_DATABASE_AUTH_TOKEN` | Optional separate database for the rebuildable repository cache                                                            |
 | `PAGESCMS_REQUIRE_ACCESS_POLICY`                  | Set to `true` to require an access-policy plugin at startup. Default `false`.                                              |
 | `ADMIN_EMAILS`                                    | Comma-separated verified sign-in emails for instance-wide Admin access. Unset: no instance administrators.                 |
-| `PAGESCMS_DEFAULT_LANGUAGE`                       | Fallback interface and email language: `en` (default), `fr`, `es`, `pt-BR`, or `zh-CN`.                                    |
+| `PAGESCMS_DEFAULT_LANGUAGE`                       | Fallback interface and email language: `en` (default), `fr`, `es`, `pt-BR`, `zh-CN`, `de`, or `ja`.                        |
 | `SESSION_CACHE_SECONDS`                           | How long a session is trusted before it's rechecked. Default `60`. A revoked session can keep working for up to this long. |
 
 The instance default applies when there is no supported user, cookie, or browser language. Email to a recipient without a saved preference also uses it. Set this variable to the previous Admin default when upgrading; the database value is no longer read.
@@ -54,6 +64,8 @@ The instance default applies when there is no supported user, cookie, or browser
 On Cloudflare Workers, the database is the `DATABASE` D1 binding, with an optional `CACHE_DATABASE` binding, instead of URLs.
 
 Administrators can manage sign-in rules under **Admin → Sign-in access**. Add email addresses, domains, or regular expressions; an empty list permits all users to sign up and sign in. Rules apply to email-code, GitHub, and Google sign-ins. Changing a rule affects new sign-ins; existing sessions remain active until revoked. Include an administrator's email or domain before restricting the list: `ADMIN_EMAILS` grants Admin access but does not bypass sign-in rules.
+
+The Admin dashboard shows 10 sign-in rules, users or repositories per page in each list. Use the corresponding search field to find a specific entry.
 
 ## Cache tuning
 

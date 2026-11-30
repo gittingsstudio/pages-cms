@@ -1,3 +1,4 @@
+import { RepositoryProviderError } from '#/server/repository/provider'
 import { normalizeConfiguration } from '#/shared/configuration'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ContentFormat } from '#/shared/content-serialization'
@@ -150,16 +151,61 @@ function setup(
 
 beforeEach(() => vi.clearAllMocks())
 
-it('writes a raw template under the selected folder and authorizes the final localized path', async () => {
-  const { input, files, putFile } = setup('raw', false)
+it.each([
+  ['bundles/index.txt', 'content/archive/bundles/index.fr.txt'],
+  ['/bundles/index.txt', 'content/bundles/index.fr.txt'],
+])(
+  'writes and authorizes the final localized path for raw template %s',
+  async (filename, path) => {
+    const { input, files, putFile } = setup('raw', false)
+    state.configuration = normalizeConfiguration({
+      i18n: { locales: ['en', 'fr'] },
+      content: [
+        {
+          type: 'collection',
+          name: 'entries',
+          path: 'content',
+          filename,
+          i18n: {
+            scheme: 'files',
+            path: { type: 'filename', position: 'suffix' },
+          },
+        },
+      ],
+    })
+    const request = {
+      ...input,
+      parent: 'content/archive',
+      locale: 'fr',
+      source: 'text',
+    }
+    const deny = vi.fn(async () => {
+      throw new Error('Access denied')
+    })
+    await expect(
+      createRawEntry({ ...request, authorizeWrite: deny }),
+    ).rejects.toThrow('Access denied')
+    expect(deny).toHaveBeenCalledWith(path)
+    expect(putFile).not.toHaveBeenCalled()
+    expect((await createRawEntry(request)).path).toBe(path)
+    expect(files.get(path)?.source).toBe('text')
+  },
+)
+
+it('anchors a localized date archive at the collection path when creating from a year folder', async () => {
+  const { input, files } = setup('yaml-frontmatter', false)
   state.configuration = normalizeConfiguration({
     i18n: { locales: ['en', 'fr'] },
     content: [
       {
         type: 'collection',
         name: 'entries',
-        path: 'content',
-        filename: 'bundles/index.txt',
+        path: 'content/posts',
+        filename: {
+          template: '/{year}/{month}/{year}-{month}-{day}-{primary}.md',
+          field: 'create',
+        },
+        fields: [{ name: 'title', type: 'string' }],
         i18n: {
           scheme: 'files',
           path: { type: 'filename', position: 'suffix' },
@@ -169,22 +215,105 @@ it('writes a raw template under the selected folder and authorizes the final loc
   })
   const request = {
     ...input,
-    parent: 'content/archive',
+    parent: 'content/posts/2026',
+    content: { title: 'Hello' },
     locale: 'fr',
-    source: 'text',
   }
-  const path = 'content/archive/bundles/index.fr.txt'
-  const deny = vi.fn(async () => {
-    throw new Error('Access denied')
-  })
-  await expect(
-    createRawEntry({ ...request, authorizeWrite: deny }),
-  ).rejects.toThrow('Access denied')
-  expect(deny).toHaveBeenCalledWith(path)
-  expect(putFile).not.toHaveBeenCalled()
-  expect((await createRawEntry(request)).path).toBe(path)
-  expect(files.get(path)?.source).toBe('text')
+  vi.useFakeTimers()
+  try {
+    vi.setSystemTime(new Date('2026-11-27T12:00:00Z'))
+    const path = 'content/posts/2026/11/2026-11-27-hello.fr.md'
+    expect((await createStructuredEntry(request)).path).toBe(path)
+    expect(files.has(path)).toBe(true)
+    await expect(
+      createStructuredEntry({ ...request, parent: 'other' }),
+    ).rejects.toThrow('outside its configured root')
+    expect(
+      (await createStructuredEntry({ ...request, filename: 'manual.md' })).path,
+    ).toBe('content/posts/2026/manual.fr.md')
+  } finally {
+    vi.useRealTimers()
+  }
 })
+
+it.each([
+  ['{primary}.json', 'guide.fr.json', 'guide-3.fr.json'],
+  ['/{primary}/index.json', 'guide/index.fr.json', 'guide-3/index.fr.json'],
+  ['{primary}/index.json', 'guide/index.fr.json', 'guide-3/index.fr.json'],
+])(
+  'keeps the primary field when %s needs a suffix',
+  async (filename, original, next) => {
+    const { input, files, putFile } = setup('json', false)
+    state.configuration = normalizeConfiguration({
+      i18n: { locales: ['en', 'fr'] },
+      content: [
+        {
+          type: 'collection',
+          name: 'entries',
+          path: 'content',
+          filename,
+          view: { primary: 'slug' },
+          fields: [
+            { name: 'title', type: 'string' },
+            { name: 'slug', type: 'string' },
+          ],
+          i18n: {
+            scheme: 'files',
+            path: { type: 'filename', position: 'suffix' },
+          },
+        },
+      ],
+    })
+    const getMediaDirectory = vi.fn(async () => [
+      { name: original.split('/')[0] },
+      { name: next.split('/')[0].replace('-3', '-2') },
+    ])
+    const getRefSha = vi.fn(async () => 'current-revision')
+    input.repositoryAccess.resolve.mockResolvedValue({
+      api: { putFile, getRefSha, getMediaDirectory },
+    })
+    const request = {
+      ...input,
+      onConflict: 'suffix' as const,
+      parent: filename.startsWith('/') ? 'content/other' : undefined,
+      content: { title: 'A different title', slug: 'Guide' },
+      locale: 'fr',
+    }
+    const first = await createStructuredEntry(request)
+    expect(first.path).toBe('content/' + original)
+    expect(getMediaDirectory).not.toHaveBeenCalled()
+    const originalFile = files.get(first.path)
+    const collision = new RepositoryProviderError(
+      'Invalid request. "sha" was not supplied.',
+      422,
+    )
+    putFile.mockRejectedValueOnce(collision)
+    await expect(
+      createStructuredEntry({ ...request, onConflict: undefined }),
+    ).rejects.toThrow('An entry already exists')
+    expect(getMediaDirectory).not.toHaveBeenCalled()
+    putFile.mockRejectedValueOnce(collision)
+    const authorizeWrite = vi.fn(async () => {})
+    const copy = await createStructuredEntry({ ...request, authorizeWrite })
+    expect(copy.path).toBe('content/' + next)
+    expect(getMediaDirectory).toHaveBeenCalledWith(
+      'owner',
+      'repo',
+      'current-revision',
+      'content',
+    )
+    expect(authorizeWrite.mock.calls).toEqual([[first.path], [copy.path]])
+    expect(files.get(first.path)).toBe(originalFile)
+    expect(JSON.parse(files.get(copy.path)!.source)).toEqual(request.content)
+    putFile.mockRejectedValueOnce(
+      new RepositoryProviderError('branch is locked', 409),
+    )
+    await expect(createStructuredEntry(request)).rejects.toThrow(
+      'branch is locked',
+    )
+    expect(getMediaDirectory).toHaveBeenCalledTimes(1)
+  },
+)
 
 it.each([
   'nested/post.json',

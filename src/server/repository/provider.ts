@@ -95,11 +95,13 @@ export interface RepositoryApi {
     path: string,
     nodeFilename?: string,
   ) => Promise<RepositoryDirectoryEntry[]>
+  /** Large collections can rebuild from metadata and reuse files with matching blob revisions. */
   getDirectorySnapshot?: (
     owner: string,
     repo: string,
     branch: string,
     path: string,
+    large?: { cachedEntries: RepositoryDirectoryEntry[] },
   ) => Promise<{
     revision: string
     entries: RepositoryDirectoryEntry[]
@@ -206,6 +208,16 @@ export class RepositoryProviderError extends Error {
     super(message)
     this.name = 'RepositoryProviderError'
   }
+}
+
+export function isFileAlreadyExistsError(error: unknown) {
+  return (
+    error instanceof RepositoryProviderError &&
+    error.status === 422 &&
+    /already exists|["']?sha["']? (?:wasn.t|was not) supplied/i.test(
+      error.message,
+    )
+  )
 }
 
 export function isRepositoryProviderError(

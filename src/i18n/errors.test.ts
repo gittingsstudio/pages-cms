@@ -86,6 +86,9 @@ it('prefers specific diagnostics and safely interpolates the actual compiled cat
   for (const message of [
     'author.name is required',
     'Content allows at most 2 items',
+    "'large' is only supported on collections.",
+    "'create' is only supported on collections.",
+    'Replacing files is unavailable',
     'Item 2 must be an object',
     "Property 'example' isn't valid and will be ignored.",
   ]) {
@@ -93,6 +96,9 @@ it('prefers specific diagnostics and safely interpolates the actual compiled cat
     expect(result).not.toBe(message)
     expect(result).not.toMatch(/\{value\d+\}|^Content |^Item /)
   }
+  expect(
+    localizeErrorMessage(i18n, 'Media file already exists at images/cover.png'),
+  ).toContain('existe déjà à cet emplacement : images/cover.png')
   expect(localizeErrorMessage(i18n, '1 file uploaded')).toBe(
     '1 fichier importé',
   )
@@ -115,6 +121,15 @@ it('translates workflow results, plural invitations and alias diagnostics as who
   ])
   const i18n = setupI18n({ locale: 'fr', messages: { fr: messages } })
   registerErrorTranslations(i18n, errors)
+  expect(localizeErrorMessage(i18n, 'The invitation batch limit is 7.')).toBe(
+    'La limite par envoi est de 7 destinataires.',
+  )
+  const quota = localizeErrorMessage(
+    i18n,
+    'These invitations would exceed both daily limits (17 per sender and 23 per repository). They reset at 00:00 UTC.',
+  )
+  expect(quota).toContain('17 par expéditeur et 23 par dépôt')
+  expect(quota).toContain('00:00 UTC')
   for (const message of [
     '“Build site” succeeded',
     '“Build site” timed out',

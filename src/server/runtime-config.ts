@@ -1,8 +1,35 @@
 import { isRecord } from '#/shared/json'
-import { isLocale } from '#/i18n/locale'
+import { isLocale, locales } from '#/i18n/locale'
 import type { Locale } from '#/i18n/locale'
 import type { AnyD1Database } from 'drizzle-orm/d1'
 import type { DatabaseSource } from '#/server/db/client'
+
+export type InviteLimits = Readonly<{
+  batch: number
+  senderDaily: number
+  repositoryDaily: number
+}>
+
+export const defaultInviteLimits: InviteLimits = {
+  batch: 50,
+  senderDaily: 100,
+  repositoryDaily: 200,
+}
+
+function inviteLimit(
+  environment: Record<string, unknown>,
+  key: string,
+  fallback: number,
+) {
+  const raw = environment[key]
+  if (raw === undefined || (typeof raw === 'string' && !raw.trim()))
+    return fallback
+  const value =
+    typeof raw === 'string' || typeof raw === 'number' ? Number(raw) : NaN
+  if (!Number.isSafeInteger(value) || value < 1)
+    throw new Error(`${key} must be a positive integer`)
+  return value
+}
 
 export type AuthRuntimeConfiguration = Readonly<{
   baseUrl: string
@@ -21,6 +48,7 @@ export type AuthRuntimeConfiguration = Readonly<{
 }>
 
 export type RuntimeConfiguration = Readonly<{
+  inviteLimits?: InviteLimits
   adminEmails: readonly string[]
   defaultLanguage: Locale
   auth: AuthRuntimeConfiguration
@@ -196,7 +224,7 @@ export function parseRuntimeConfiguration(
     optionalString(environment.PAGESCMS_DEFAULT_LANGUAGE) ?? 'en'
   if (!isLocale(defaultLanguage))
     throw new Error(
-      'PAGESCMS_DEFAULT_LANGUAGE must be one of: en, fr, es, pt-BR, zh-CN',
+      `PAGESCMS_DEFAULT_LANGUAGE must be one of: ${locales.join(', ')}`,
     )
   return {
     adminEmails: (optionalString(environment.ADMIN_EMAILS) ?? '')
@@ -206,6 +234,23 @@ export function parseRuntimeConfiguration(
         (email, index, values) => email && values.indexOf(email) === index,
       ),
     defaultLanguage,
+    inviteLimits: {
+      batch: inviteLimit(
+        environment,
+        'PAGESCMS_INVITE_BATCH_LIMIT',
+        defaultInviteLimits.batch,
+      ),
+      senderDaily: inviteLimit(
+        environment,
+        'PAGESCMS_INVITE_SENDER_DAILY_LIMIT',
+        defaultInviteLimits.senderDaily,
+      ),
+      repositoryDaily: inviteLimit(
+        environment,
+        'PAGESCMS_INVITE_REPOSITORY_DAILY_LIMIT',
+        defaultInviteLimits.repositoryDaily,
+      ),
+    },
     auth: {
       baseUrl: parseBaseUrl(environment.BETTER_AUTH_URL),
       secret,

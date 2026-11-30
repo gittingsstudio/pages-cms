@@ -29,6 +29,7 @@ import {
 import { schemaActions } from '#/lib/actions'
 import {
   filenamePathIssue,
+  filenameTemplatePath,
   generateContentFilename,
   getContentPrimaryField,
 } from '#/lib/content-filename'
@@ -72,6 +73,7 @@ import { updateRepositoryCacheAfterMutation } from '#/server/cache/repository'
 import {
   RepositoryProviderError,
   isRepositoryProviderError,
+  isFileAlreadyExistsError,
 } from '../repository/provider'
 
 import type { CommitIdentity, CommitTemplates } from '#/lib/commit-message'
@@ -876,12 +878,13 @@ export async function createStructuredEntry(
   input: Omit<Parameters<typeof saveStructuredEntry>[0], 'path' | 'sha'> & {
     parent?: string
     filename?: string
+    onConflict?: 'suffix' | 'error'
     locale?: string
   },
 ) {
   const content = toJsonValue(input.content)
   const context = await loadCollectionCreationContext(input)
-  const { schema, parent } = context
+  const { schema } = context
   let filename: string
   if (input.filename !== undefined) {
     if (schema.filenameField !== true && schema.filenameField !== 'create') {
@@ -908,19 +911,13 @@ export async function createStructuredEntry(
           ),
     )
   }
-  const path = localizedPath(
-    schema,
-    normalizeGitPath(parent ? `${parent}/${filename}` : filename),
-    input.locale ?? contentI18n(schema)?.default ?? '',
-  )
-  return {
-    ...(await saveStructuredWithContext(
+  return createAtAvailablePath(input, context, filename, (path) =>
+    saveStructuredWithContext(
       { ...input, content, path },
-      { ...context, path: entryPath(schema, path) },
+      { ...context, path },
       true,
-    )),
-    path,
-  }
+    ),
+  )
 }
 
 async function loadCollectionCreationContext(input: {
@@ -972,10 +969,96 @@ async function loadCollectionCreationContext(input: {
   }
 }
 
+async function createAtAvailablePath<T>(
+  input: {
+    owner: string
+    repo: string
+    branch: string
+    locale?: string
+    filename?: string
+    onConflict?: 'suffix' | 'error'
+  },
+  context: Awaited<ReturnType<typeof loadCollectionCreationContext>>,
+  filename: string,
+  write: (path: string) => Promise<T>,
+) {
+  const { schema, api } = context
+  const template =
+    input.filename === undefined && typeof schema.filename === 'string'
+      ? schema.filename
+      : ''
+  const parent = template.startsWith('/')
+    ? collectionDirectoryPath(schema)
+    : context.parent
+  const locale = input.locale ?? contentI18n(schema)?.default ?? ''
+  const physicalPath = (name: string) =>
+    entryPath(
+      schema,
+      localizedPath(schema, parent ? `${parent}/${name}` : name, locale),
+    )
+  const path = physicalPath(filename)
+  try {
+    return { ...(await write(path)), path }
+  } catch (error) {
+    if (!isFileAlreadyExistsError(error)) throw error
+    if (input.onConflict !== 'suffix')
+      throw new UserError(`An entry already exists at ${path}`)
+  }
+
+  // Keep a bundle's fixed index filename when its template names the enclosing folder.
+  const parts = filename.split('/')
+  const templateParts = filenameTemplatePath(template).split('/')
+  const last = parts.length - 1
+  const bundle = templateParts
+    .map((part) => /\{(?:primary|slug|fields\.[^}]+)\}/.test(part))
+    .lastIndexOf(true)
+  const index =
+    bundle >= 0 && !templateParts[last]?.includes('{') ? bundle : last
+  const segment = parts[index]
+  const dot = index === last ? segment.lastIndexOf('.') : -1
+  const stem = dot > 0 ? segment.slice(0, dot) : segment
+  const extension = dot > 0 ? segment.slice(dot) : ''
+  const numberedPath = (suffix: string) => {
+    parts[index] = stem + '-' + suffix + extension
+    return physicalPath(parts.join('/'))
+  }
+  // Localizing the pattern keeps the number before a filename locale (e.g. hello-1.fr.md).
+  const marker = crypto.randomUUID()
+  const pattern = numberedPath(marker)
+  const [prefix, tail] = pattern.split(marker)
+  const directory = getGitParentPath(prefix)
+  const start = prefix.slice(directory ? directory.length + 1 : 0)
+  const end = tail.split('/')[0]
+  const revision = await api.getRefSha(input.owner, input.repo, input.branch)
+  const siblings = await api.getMediaDirectory(
+    input.owner,
+    input.repo,
+    revision,
+    directory,
+  )
+  let highest = 0n
+  for (const { name } of siblings) {
+    if (!name.startsWith(start) || !name.endsWith(end)) continue
+    const number = name.slice(start.length, name.length - end.length)
+    if (/^\d+$/.test(number) && BigInt(number) > highest)
+      highest = BigInt(number)
+  }
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const candidate = numberedPath(String(highest + BigInt(attempt)))
+    try {
+      return { ...(await write(candidate)), path: candidate }
+    } catch (error) {
+      if (!isFileAlreadyExistsError(error)) throw error
+    }
+  }
+  throw new UserError(`An entry already exists at ${path}`)
+}
+
 export async function createRawEntry(
   input: Omit<Parameters<typeof saveRawEntry>[0], 'path' | 'sha'> & {
     parent?: string
     filename?: string
+    onConflict?: 'suffix' | 'error'
     locale?: string
   },
 ) {
@@ -999,21 +1082,9 @@ export async function createRawEntry(
       {},
     )
   }
-  const path = localizedPath(
-    context.schema,
-    normalizeGitPath(
-      context.parent ? `${context.parent}/${filename}` : filename,
-    ),
-    input.locale ?? contentI18n(context.schema)?.default ?? '',
+  return createAtAvailablePath(input, context, filename, (path) =>
+    writeEntry({ ...input, path }, { ...context, path }, true),
   )
-  return {
-    ...(await writeEntry(
-      { ...input, path },
-      { ...context, path: entryPath(context.schema, path) },
-      true,
-    )),
-    path,
-  }
 }
 
 export async function createContentFolder(

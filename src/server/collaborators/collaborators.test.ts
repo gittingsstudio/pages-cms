@@ -148,7 +148,14 @@ describe('inviteCollaborators', () => {
     const execute = vi.fn(async () => [
       { rowsAffected: 1, rows: [{ id: collaborator.id }] },
     ])
-    registerAtomicExecutor(database, execute)
+    registerAtomicExecutor(database, (statements) =>
+      statements[0].sql.startsWith('WITH limits')
+        ? Promise.resolve([
+            { rowsAffected: 0, rows: [] },
+            { rowsAffected: 2, rows: [] },
+          ])
+        : execute(),
+    )
     const send = vi.fn(async () => undefined)
     const afterCreate = vi.fn(async () => {
       expect(execute).toHaveBeenCalledOnce()
@@ -208,6 +215,11 @@ describe('inviteCollaborators', () => {
     } as unknown as Database
     let membershipExists = false
     registerAtomicExecutor(database, async (statements) => {
+      if (statements[0].sql.startsWith('WITH limits'))
+        return [
+          { rowsAffected: 0, rows: [] },
+          { rowsAffected: 2, rows: [] },
+        ]
       if (statements[0].sql.startsWith('INSERT')) membershipExists = true
       if (statements[0].sql.startsWith('DELETE')) membershipExists = false
       return [{ rowsAffected: 1, rows: [{ id: 41 }] }]
